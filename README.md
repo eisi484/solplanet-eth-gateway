@@ -1,6 +1,6 @@
 # Solplanet ASW2000S-S Ethernet-Gateway: MQTT & Modbus TCP (WT32-ETH01)
 
-Standalone-Gateway auf Basis von **ESP-IDF 5.x (C / FreeRTOS / PlatformIO)** für das **WT32-ETH01** Board (ESP32 + LAN8720A Ethernet). Es liest einen Solplanet/AISWEI-Wechselrichter (z. B. **ASW2000S-S**) über RS485 (Modbus RTU) aus, standardmäßig nur **lesend**, und stellt die Messwerte per kabelgebundenem Ethernet über MQTT (eingebetteter Broker oder externer Client) für **Node-RED**, **ioBroker**, **InfluxDB** und **Grafana** bereit. Zusätzlich macht ein **Modbus-TCP-Server** die Register des Wechselrichters direkt verfügbar, z. B. für **evcc**.
+Standalone-Gateway auf Basis von **ESP-IDF 5.5 (C / FreeRTOS / PlatformIO)** für das **WT32-ETH01** Board (ESP32 + LAN8720A Ethernet). Es liest einen Solplanet/AISWEI-Wechselrichter (z. B. **ASW2000S-S**) über RS485 (Modbus RTU) aus, standardmäßig nur **lesend**, und stellt die Messwerte per kabelgebundenem Ethernet über MQTT (eingebetteter Broker oder externer Client) für **Node-RED**, **ioBroker**, **InfluxDB** und **Grafana** bereit. Zusätzlich macht ein **Modbus-TCP-Server** die Register des Wechselrichters direkt verfügbar, z. B. für **evcc**.
 
 ---
 
@@ -142,14 +142,17 @@ energy:
 
 ## 8. Verbindungsgrenzen & Status-API
 
-ESP-IDF 5.2.1 erlaubt höchstens 16 lwIP-Sockets. Seit 1.1.4 sind die Grenzen so verteilt, dass kein Dienst die anderen aussperrt:
+ESP-IDF 5.5.5 erlaubt 32 lwIP-Sockets (`CONFIG_LWIP_MAX_SOCKETS=32`). Seit 1.2.0 sind die Grenzen so verteilt (26 von 32 Sockets reserviert), dass kein Dienst die anderen aussperrt:
 
 | Dienst | Clients gleichzeitig | Sockets gesamt |
 | :--- | :--- | :--- |
-| Web-UI / API | 4 (die am längsten ungenutzte Verbindung wird geschlossen) | 7 |
-| Modbus TCP | 3 | 4 |
-| MQTT-Broker | 2 | 3 |
+| Web-UI / API | 8 (die am längsten ungenutzte Verbindung wird geschlossen) | 11 (8+3) |
+| Modbus TCP | 4 | 5 (4+1) |
+| MQTT-Broker | 8 | 9 (8+1) |
 | mDNS | – | 1 |
+| **Gesamt** | – | **26 von 32** |
+
+Zusätzlich begrenzt `CONFIG_LWIP_MAX_ACTIVE_TCP=32` die gleichzeitig aktiven TCP-Verbindungen. Der IDF-Standard 16 reicht für 8 Web-, 4 Modbus- und 8 MQTT-Verbindungen nicht aus.
 
 `GET /api/status` (Anmeldung nötig) liefert unter anderem:
 
@@ -193,24 +196,40 @@ ESP-IDF 5.2.1 erlaubt höchstens 16 lwIP-Sockets. Seit 1.1.4 sind die Grenzen so
 
 ---
 
-## 12. MQTT-Broker-Testskript
+## 12. Testskripte
 
 ```bash
 python3 tests/test_mqtt_broker.py --host <GATEWAY-IP> --port 1883
 # Mit gesetztem MQTT-Benutzer/Passwort:
 python3 tests/test_mqtt_broker.py --host <GATEWAY-IP> --port 1883 --user <USER> --password <PASS>
+
+# Modbus TCP wie evcc abfragen
+python3 tests/test_modbus_tcp_evcc.py --host <GATEWAY-IP> --duration 60
+
+# Wechselrichter simulieren (pyserial nötig)
+python3 tests/simulate_inverter.py --port /dev/ttyUSB0
 ```
+
+Für den Simulator einen USB-UART-Adapter mit 3,3-V-Pegel ohne RS485-Modul anschließen: `TX` → `GPIO4`, `RX` → `GPIO33` (`485_EN`), `GND` → `GND`, `uart_swap_pins` aus.
 
 ---
 
 ## 13. Nicht getestete Teile & Annahmen
 
-- **Kompilierung (1.1.4):** `pio run` (`espressif32@6.6.0`, ESP-IDF `5.2.1`) läuft fehlerfrei durch, auch in GitHub Actions (RAM 23,8 %, Flash 39,5 %).
+- **Kompilierung (1.2.0):** `pio run` (`pioarduino/platform-espressif32` `55.03.311` Release-URL, ESP-IDF `5.5.5`) läuft warnungsfrei durch (RAM 33,4 %, Flash 37,9 %; `firmware.bin` 745.520 Bytes).
+- **Mit 1.2.0 auf einem WT32-ETH01 geprüft:**
+  - OTA von 1.1.4 auf 1.2.0 mit dem alten Bootloader aus IDF 5.2.1, Einstellungen und Passwort bleiben erhalten.
+  - Rollback: Netzwerkkabel nach dem Update gezogen, nach 5 Minuten läuft wieder 1.1.4.
+  - `tests/test_mqtt_broker.py` Tests 1 bis 6, auch mit gesetztem Benutzer.
+  - Überlast: 8 MQTT- und 4 Modbus-TCP-Clients plus 12 geöffnete Web-Verbindungen, alle Anfragen beantwortet.
+  - Simulierter Wechselrichter (`tests/simulate_inverter.py`) mit `tests/test_modbus_tcp_evcc.py`, dazu Ausfall (Nacht) und Wiederkehr.
+  - DHCP und feste IP, jeweils mit Neustart, feste IP auch mit OTA.
+- **Mit 1.2.0 am echten Wechselrichter geprüft (ASW2000S-S über RS485):** OTA von 1.1.4 mit fester IP, Messwerte, evcc über Modbus TCP, Node-RED über MQTT und 10 offen gehaltene Web-Verbindungen.
+- **Mit 1.2.0 noch nicht geprüft:** ein Dauerlauf über viele Stunden.
 - **Im Einsatz mit einem ASW2000S-S (9600 Baud, Slave-ID 3, High-Word zuerst, `uart_swap_pins` an):** RS485-/Modbus-RTU-Abfrage über mehrere Tage und Nächte ohne Neustart (1.1.3), eingebetteter MQTT-Broker mit Node-RED, Modbus TCP mit evcc.
 - **Mit 1.1.4 auf dem Gerät geprüft:** OTA-Update mit Gültig-Markierung, 10 offen gehaltene Web-Verbindungen bei weiter erreichbarer API, MQTT und Modbus TCP dabei stabil.
 - **Mit einer früheren Version geprüft:** USB-Flash, Ethernet per DHCP, Ersteinrichtung im Web-UI, `tests/test_mqtt_broker.py` Tests 1, 2, 3, 5 und 6 (Test 4 ohne gesetzten MQTT-Benutzer übersprungen).
-- **Bekannte Einschränkung:** Der Broker nimmt seit 1.1.4 nur noch 2 Clients an. Test 6 (vier Clients gleichzeitig) schlägt deshalb fehl, und für Tests mit zwei Verbindungen darf kein anderer Client verbunden sein.
-- **Noch nicht auf realer Hardware getestet:** MQTT-Passwort-Ablehnung (Test 4), externer MQTT-Client-Modus, Schreibzugriffe über Modbus TCP und der Rollback bei fehlender IP.
+- **Noch nicht auf realer Hardware getestet:** externer MQTT-Client-Modus und erlaubte Schreibzugriffe über Modbus TCP.
 - **Annahmen laut Protokoll:**
   - Standard-Baudrate `9600` (8N1) ist im AISWEI-PDF nicht explizit genannt, funktioniert aber mit dem ASW2000S-S.
   - 32-Bit-Wortreihenfolge „High-Word zuerst“ ist Standard, funktioniert mit dem ASW2000S-S und ist per Web-UI umschaltbar.
