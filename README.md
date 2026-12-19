@@ -1,14 +1,14 @@
-# Solplanet ASW2000S-S Ethernet-zu-MQTT Gateway (WT32-ETH01)
+# Solplanet ASW2000S-S Ethernet-Gateway: MQTT & Modbus TCP (WT32-ETH01)
 
-Standalone-Gateway auf Basis von **ESP-IDF 5.x (C / FreeRTOS / PlatformIO)** für das **WT32-ETH01** Board (ESP32 + LAN8720A Ethernet). Es liest einen Solplanet/AISWEI-Wechselrichter (z. B. **ASW2000S-S**) ausschließlich **lesend** über RS485 (Modbus RTU) aus und stellt die Messwerte per kabelgebundenem Ethernet über MQTT (eingebetteter Broker oder externer Client) für **Node-RED**, **ioBroker**, **InfluxDB** und **Grafana** bereit.
+Standalone-Gateway auf Basis von **ESP-IDF 5.x (C / FreeRTOS / PlatformIO)** für das **WT32-ETH01** Board (ESP32 + LAN8720A Ethernet). Es liest einen Solplanet/AISWEI-Wechselrichter (z. B. **ASW2000S-S**) über RS485 (Modbus RTU) aus, standardmäßig nur **lesend**, und stellt die Messwerte per kabelgebundenem Ethernet über MQTT (eingebetteter Broker oder externer Client) für **Node-RED**, **ioBroker**, **InfluxDB** und **Grafana** bereit. Zusätzlich macht ein **Modbus-TCP-Server** die Register des Wechselrichters direkt verfügbar, z. B. für **evcc**.
 
 ---
 
 ## 1. Zweck & Sicherheitsprinzipien
 
 - **Kabel statt WLAN:** Ersetzt einen per WLAN angebundenen Sonoff POWR316 (Tasmota/MQTT) an Standorten mit instabilem Funknetz.
-- **Strikt nur lesend:** Es werden ausschließlich die lesenden Modbus-Funktionscodes `0x04` (Read Input Registers) und im Diagnosemodus optional `0x03` (Read Holding Registers) verwendet. Schreibfunktionen (`0x06`, `0x10`) existieren nicht.
-- **Wartungsfreier Dauerbetrieb:** Task-Watchdog (15 s), Netzwerk-Selbstheilung (Neustart bei >10 Min. ohne IP), Dual-OTA mit automatischem Rollback bei Fehlstart.
+- **Standardmäßig nur lesend:** Das Gateway selbst fragt den Wechselrichter nur mit `0x04` (Read Input Registers) und im Diagnosemodus optional mit `0x03` (Read Holding Registers) ab. Auch der Modbus-TCP-Server lässt ab Werk nur diese beiden Funktionscodes durch. Schreibzugriffe (`0x05`, `0x06`, `0x0F`, `0x10`) werden abgelehnt, solange sie nicht in der Konfiguration ausdrücklich erlaubt sind.
+- **Wartungsfreier Dauerbetrieb:** Task-Watchdog (15 s), Netzwerk-Selbstheilung (Neustart bei >10 Min. ohne IP), Dual-OTA mit automatischem Rollback (siehe Abschnitt 4).
 - **Nachtverhalten:** Wenn der Wechselrichter nachts schläft und nicht antwortet, wird `<basis>/availability` auf `offline` gesetzt. Es werden keine Nullwerte erfunden, letzte Tageswerte bleiben *retained* erhalten, und es erfolgt **kein** Neustart des Gateways.
 
 ---
@@ -65,7 +65,7 @@ Das WT32-ETH01 besitzt keinen USB-Anschluss. Zum ersten Flashen wird ein **3,3-V
 4. **Normalbetrieb starten:**
    - Verbindung `IO0` ↔ `GND` **trennen**.
    - `EN` kurz auf `GND` ziehen (oder Strom aus/ein), damit die neue Firmware startet.
-5. **Spätere Updates:** Erfolgen bequem über das Web-UI unter **Firmware (`/ota`)** mit automatischem Rollback.
+5. **Spätere Updates:** Erfolgen bequem über das Web-UI unter **Firmware (`/ota`)**. Ein neues Image gilt erst als gültig, wenn es 120 s läuft und Ethernet eine IP-Adresse hat. Ohne IP startet das Gateway nach 5 Minuten neu, und der Bootloader kehrt zur vorherigen Version zurück. Ein Ausfall allein des Web-UI löst **keinen** Rollback aus.
 
 ---
 
@@ -100,7 +100,70 @@ Alle Messwerte werden als **retained** veröffentlicht. Ungültige bzw. NaN-Wert
 
 ---
 
-## 7. Testplan bei fehlender Antwort (Fehlersuche in Reihenfolge)
+## 7. Modbus TCP & evcc
+
+Der Modbus-TCP-Server reicht Anfragen an den Wechselrichter weiter und ist ab Werk aktiv (Port `502`).
+
+| Einstellung | Standard | Bedeutung |
+| :--- | :--- | :--- |
+| Server / Port | an / `502` | |
+| Schreibzugriffe | **aus** | Erlaubt bei Bedarf `0x05`, `0x06`, `0x0F`, `0x10` |
+| Schlaf-Cache | an | Schläft der Wechselrichter, werden zwischengespeicherte `0x04`-Werte geliefert, sonst Exception `0x0B` |
+| IP-Allowlist | leer | Leer = **alle** Clients erlaubt. Empfehlung: nur die benötigten IPs eintragen, kommagetrennt |
+
+Als Unit-ID werden `0`, `1`, `255` und die konfigurierte Slave-ID akzeptiert. Eine Verbindung ohne Anfragen wird nach 60 s geschlossen.
+
+Beispiel für einen benutzerdefinierten PV-Zähler in **evcc** (so im Einsatz mit dem ASW2000S-S):
+
+```yaml
+type: custom
+power:
+  source: modbus
+  uri: <GATEWAY-IP>:502
+  id: 3
+  timeout: 5s
+  register:
+    address: 1370
+    type: input
+    decode: int32
+energy:
+  source: modbus
+  uri: <GATEWAY-IP>:502
+  id: 3
+  timeout: 5s
+  register:
+    address: 1304
+    type: input
+    decode: uint32
+  scale: 0.1
+```
+
+---
+
+## 8. Verbindungsgrenzen & Status-API
+
+ESP-IDF 5.2.1 erlaubt höchstens 16 lwIP-Sockets. Seit 1.1.4 sind die Grenzen so verteilt, dass kein Dienst die anderen aussperrt:
+
+| Dienst | Clients gleichzeitig | Sockets gesamt |
+| :--- | :--- | :--- |
+| Web-UI / API | 4 (die am längsten ungenutzte Verbindung wird geschlossen) | 7 |
+| Modbus TCP | 3 | 4 |
+| MQTT-Broker | 2 | 3 |
+| mDNS | – | 1 |
+
+`GET /api/status` (Anmeldung nötig) liefert unter anderem:
+
+| Feld | Bedeutung |
+| :--- | :--- |
+| `fw_version`, `uptime_s`, `reset_count`, `last_reset_reason` | Version, Laufzeit und Neustarts |
+| `inverter_online`, `timeouts`, `crc_errors`, `exceptions` | Zustand der RS485-Verbindung; Zähler seit dem Start. `timeouts` steigt nachts normal an |
+| `mbtcp_clients`, `mbtcp_req_total`, `mbtcp_req_rejected`, `mbtcp_bus_timeouts`, `mbtcp_cache_answers` | Modbus TCP |
+| `mqtt_connected`, `mqtt_clients` | MQTT |
+| `heap`, `min_free_heap`, `http_open` | Freier Speicher, Tiefststand und offene Web-Verbindungen (ab 1.1.4) |
+
+---
+
+## 9. Testplan bei fehlender Antwort (Fehlersuche in Reihenfolge)
 
 1. **Auto-Scan im Web-UI (`/diag`):** Knopf „Auto-Scan starten“ drücken. Testet systematisch Slave-ID (`3`, `1`), Baudrate (`9600`, `19200`, `38400`, `115200`) und `uart_swap_pins` (`aus`/`an`) ausschließlich mit FC `0x04` auf Register `31001`.
 2. **`uart_swap_pins` umschalten:** Unter Konfiguration aktivieren/deaktivieren und speichern (wirkt sofort ohne Reboot).
@@ -112,7 +175,7 @@ Alle Messwerte werden als **retained** veröffentlicht. Ungültige bzw. NaN-Wert
 
 ---
 
-## 8. Node-RED-Anbindung
+## 10. Node-RED-Anbindung
 
 - MQTT-In-Node auf `solplanet/asw2000/#` (oder gezielt `solplanet/asw2000/state` mit JSON-Parser) abonnieren.
 - Broker-Host: IP des Gateways oder `solplanet-gateway.local`, Port `1883` (im eingebetteten Broker-Modus).
@@ -120,7 +183,7 @@ Alle Messwerte werden als **retained** veröffentlicht. Ungültige bzw. NaN-Wert
 
 ---
 
-## 9. ioBroker-Anbindung (InfluxDB & Grafana)
+## 11. ioBroker-Anbindung (InfluxDB & Grafana)
 
 1. In ioBroker den Adapter **MQTT Client** (`mqtt-client`) installieren und mit dem Gateway (`solplanet-gateway.local:1883`) verbinden (oder im Gateway den **Client-Modus** aktivieren, falls ioBroker selbst als MQTT-Broker läuft).
 2. Unter *Subscribe* das Pattern `solplanet/asw2000/#` eintragen.
@@ -130,7 +193,7 @@ Alle Messwerte werden als **retained** veröffentlicht. Ungültige bzw. NaN-Wert
 
 ---
 
-## 10. MQTT-Broker-Testskript
+## 12. MQTT-Broker-Testskript
 
 ```bash
 python3 tests/test_mqtt_broker.py --host <GATEWAY-IP> --port 1883
@@ -140,12 +203,15 @@ python3 tests/test_mqtt_broker.py --host <GATEWAY-IP> --port 1883 --user <USER> 
 
 ---
 
-## 11. Nicht getestete Teile & Annahmen
+## 13. Nicht getestete Teile & Annahmen
 
-- **Kompilierung:** `pio run` (`espressif32@6.6.0`, ESP-IDF `5.2.1`) läuft fehlerfrei bis zum fertigen `.bin`-Image durch (RAM 31,0 %, Flash 38,6 %).
-- **Auf realer Hardware (WT32-ETH01) getestet:** USB-Flash, Ethernet-DHCP-Bringup, Web-UI (Ersteinrichtung, OTA-Update inkl. Rollback-Bestätigung), eingebetteter MQTT-Broker (`tests/test_mqtt_broker.py` Tests 1, 2, 3, 5, 6 bestanden; Test 4 ohne gesetzten MQTT-Benutzer übersprungen).
-- **Noch nicht auf realer Hardware getestet:** RS485-/Modbus-RTU-Kommunikation mit dem angeschlossenen Solplanet ASW2000S-S (Auto-Scan, Rohregister, Nachtverhalten), MQTT-Passwort-Ablehnung (Test 4) sowie der externe MQTT-Client-Modus.
+- **Kompilierung (1.1.4):** `pio run` (`espressif32@6.6.0`, ESP-IDF `5.2.1`) läuft fehlerfrei durch, auch in GitHub Actions (RAM 23,8 %, Flash 39,5 %).
+- **Im Einsatz mit einem ASW2000S-S (9600 Baud, Slave-ID 3, High-Word zuerst, `uart_swap_pins` an):** RS485-/Modbus-RTU-Abfrage über mehrere Tage und Nächte ohne Neustart (1.1.3), eingebetteter MQTT-Broker mit Node-RED, Modbus TCP mit evcc.
+- **Mit 1.1.4 auf dem Gerät geprüft:** OTA-Update mit Gültig-Markierung, 10 offen gehaltene Web-Verbindungen bei weiter erreichbarer API, MQTT und Modbus TCP dabei stabil.
+- **Mit einer früheren Version geprüft:** USB-Flash, Ethernet per DHCP, Ersteinrichtung im Web-UI, `tests/test_mqtt_broker.py` Tests 1, 2, 3, 5 und 6 (Test 4 ohne gesetzten MQTT-Benutzer übersprungen).
+- **Bekannte Einschränkung:** Der Broker nimmt seit 1.1.4 nur noch 2 Clients an. Test 6 (vier Clients gleichzeitig) schlägt deshalb fehl, und für Tests mit zwei Verbindungen darf kein anderer Client verbunden sein.
+- **Noch nicht auf realer Hardware getestet:** MQTT-Passwort-Ablehnung (Test 4), externer MQTT-Client-Modus, Schreibzugriffe über Modbus TCP und der Rollback bei fehlender IP.
 - **Annahmen laut Protokoll:**
-  - Standard-Baudrate `9600` (8N1) ist im AISWEI-PDF nicht explizit genannt und als konfigurierbarer Standard angenommen.
-  - 32-Bit-Wortreihenfolge „High-Word zuerst“ ist als Standard angenommen und per Web-UI umschaltbar.
+  - Standard-Baudrate `9600` (8N1) ist im AISWEI-PDF nicht explizit genannt, funktioniert aber mit dem ASW2000S-S.
+  - 32-Bit-Wortreihenfolge „High-Word zuerst“ ist Standard, funktioniert mit dem ASW2000S-S und ist per Web-UI umschaltbar.
   - Einzelne Register (z. B. Temperaturen `31311`) könnten beim ASW2000S-S nicht bestückt sein; bei Exception `0x02` werden sie automatisch als nicht unterstützt markiert.
