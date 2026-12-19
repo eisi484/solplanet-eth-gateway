@@ -196,24 +196,39 @@ Zusätzlich begrenzt `CONFIG_LWIP_MAX_ACTIVE_TCP=32` die gleichzeitig aktiven TC
 
 ---
 
-## 12. MQTT-Broker-Testskript
+## 12. Testskripte
 
 ```bash
 python3 tests/test_mqtt_broker.py --host <GATEWAY-IP> --port 1883
 # Mit gesetztem MQTT-Benutzer/Passwort:
 python3 tests/test_mqtt_broker.py --host <GATEWAY-IP> --port 1883 --user <USER> --password <PASS>
+
+# Modbus TCP wie evcc abfragen
+python3 tests/test_modbus_tcp_evcc.py --host <GATEWAY-IP> --duration 60
+
+# Wechselrichter simulieren (pyserial nötig)
+python3 tests/simulate_inverter.py --port /dev/ttyUSB0
 ```
+
+Für den Simulator einen USB-UART-Adapter mit 3,3-V-Pegel ohne RS485-Modul anschließen: `TX` → `GPIO4`, `RX` → `GPIO33` (`485_EN`), `GND` → `GND`, `uart_swap_pins` aus.
 
 ---
 
 ## 13. Nicht getestete Teile & Annahmen
 
 - **Kompilierung (1.2.0):** `pio run` (`pioarduino/platform-espressif32` `55.03.311` Release-URL, ESP-IDF `5.5.5`) läuft warnungsfrei durch (RAM 33,4 %, Flash 37,9 %; `firmware.bin` 745.520 Bytes).
-- **Auf Hardware noch nicht getestet (1.2.0):** Version 1.2.0 (ESP-IDF 5.5.5) wurde bisher **nur kompiliert** und noch **nicht** auf einem WT32-ETH01 geflasht oder betrieben (einschließlich OTA-Update auf einem Gerät mit IDF-5.2.1-Bootloader und Rollback).
+- **Mit 1.2.0 auf einem WT32-ETH01 geprüft:**
+  - OTA von 1.1.4 auf 1.2.0 mit dem alten Bootloader aus IDF 5.2.1, Einstellungen und Passwort bleiben erhalten.
+  - Rollback: Netzwerkkabel nach dem Update gezogen, nach 5 Minuten läuft wieder 1.1.4.
+  - `tests/test_mqtt_broker.py` Tests 1 bis 6, auch mit gesetztem Benutzer.
+  - Überlast: 8 MQTT- und 4 Modbus-TCP-Clients plus 12 geöffnete Web-Verbindungen, alle Anfragen beantwortet.
+  - Simulierter Wechselrichter (`tests/simulate_inverter.py`) mit `tests/test_modbus_tcp_evcc.py`, dazu Ausfall (Nacht) und Wiederkehr.
+  - DHCP und feste IP, jeweils mit Neustart, feste IP auch mit OTA.
+- **Mit 1.2.0 noch nicht geprüft:** echter Wechselrichter über RS485 und ein Dauerlauf über viele Stunden.
 - **Im Einsatz mit einem ASW2000S-S (9600 Baud, Slave-ID 3, High-Word zuerst, `uart_swap_pins` an):** RS485-/Modbus-RTU-Abfrage über mehrere Tage und Nächte ohne Neustart (1.1.3), eingebetteter MQTT-Broker mit Node-RED, Modbus TCP mit evcc.
 - **Mit 1.1.4 auf dem Gerät geprüft:** OTA-Update mit Gültig-Markierung, 10 offen gehaltene Web-Verbindungen bei weiter erreichbarer API, MQTT und Modbus TCP dabei stabil.
 - **Mit einer früheren Version geprüft:** USB-Flash, Ethernet per DHCP, Ersteinrichtung im Web-UI, `tests/test_mqtt_broker.py` Tests 1, 2, 3, 5 und 6 (Test 4 ohne gesetzten MQTT-Benutzer übersprungen).
-- **Noch nicht auf realer Hardware getestet:** MQTT-Passwort-Ablehnung (Test 4), externer MQTT-Client-Modus, Schreibzugriffe über Modbus TCP und der Rollback bei fehlender IP.
+- **Noch nicht auf realer Hardware getestet:** externer MQTT-Client-Modus und erlaubte Schreibzugriffe über Modbus TCP.
 - **Annahmen laut Protokoll:**
   - Standard-Baudrate `9600` (8N1) ist im AISWEI-PDF nicht explizit genannt, funktioniert aber mit dem ASW2000S-S.
   - 32-Bit-Wortreihenfolge „High-Word zuerst“ ist Standard, funktioniert mit dem ASW2000S-S und ist per Web-UI umschaltbar.
