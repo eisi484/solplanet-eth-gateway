@@ -1,0 +1,17 @@
+# PlatformIO
+.pio/
+.vscode/
+
+# ESP-IDF generated sdkconfig (may contain local overrides or credentials)
+sdkconfig
+sdkconfig.old
+sdkconfig.*
+!sdkconfig.defaults
+
+# Build artifacts & Python
+build/
+__pycache__/
+*.pyc
+*.bin
+*.elf
+*.map

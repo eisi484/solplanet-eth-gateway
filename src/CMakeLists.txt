@@ -1,0 +1,28 @@
+idf_component_register(
+    SRCS
+        "main.c"
+        "log_ringbuf.c"
+        "nvs_config.c"
+        "data_store.c"
+        "eth_init.c"
+        "modbus_rtu_reader.c"
+        "modbus_tcp_server.c"
+        "mqtt_broker.c"
+        "mqtt_manager.c"
+        "http_server.c"
+    INCLUDE_DIRS
+        "../include"
+    REQUIRES
+        driver
+        esp_eth
+        esp_event
+        esp_http_server
+        esp_netif
+        esp_timer
+        app_update
+        mbedtls
+        mqtt
+        nvs_flash
+        lwip
+        json
+)

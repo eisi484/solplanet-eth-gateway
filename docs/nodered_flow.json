@@ -1,0 +1,89 @@
+[
+    {
+        "id": "solplanet_tab",
+        "type": "tab",
+        "label": "Solplanet PV Gateway",
+        "disabled": false,
+        "info": "Empfängt Daten vom WT32-ETH01 Solplanet-Gateway per MQTT"
+    },
+    {
+        "id": "mqtt_broker_cfg",
+        "type": "mqtt-broker",
+        "name": "Solplanet Gateway Broker",
+        "broker": "solplanet-gateway.local",
+        "port": "1883",
+        "clientid": "nodered-solplanet",
+        "autoConnect": true,
+        "usetls": false,
+        "protocolVersion": "4",
+        "keepalive": "60",
+        "cleansession": true
+    },
+    {
+        "id": "mqtt_in_all",
+        "type": "mqtt in",
+        "z": "solplanet_tab",
+        "name": "Solplanet Alle Topics",
+        "topic": "solplanet/asw2000/#",
+        "qos": "0",
+        "datatype": "auto-detect",
+        "broker": "mqtt_broker_cfg",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "x": 180,
+        "y": 120,
+        "wires": [["dbg_all"]]
+    },
+    {
+        "id": "mqtt_in_state",
+        "type": "mqtt in",
+        "z": "solplanet_tab",
+        "name": "Solplanet JSON State",
+        "topic": "solplanet/asw2000/state",
+        "qos": "0",
+        "datatype": "json",
+        "broker": "mqtt_broker_cfg",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "x": 180,
+        "y": 200,
+        "wires": [["fn_extract_pac"]]
+    },
+    {
+        "id": "fn_extract_pac",
+        "type": "function",
+        "z": "solplanet_tab",
+        "name": "Wirkleistung extrahieren",
+        "func": "if (msg.payload && typeof msg.payload.pac === 'number') {\n    msg.payload = msg.payload.pac;\n    return msg;\n}\nreturn null;",
+        "outputs": 1,
+        "x": 430,
+        "y": 200,
+        "wires": [["dbg_pac"]]
+    },
+    {
+        "id": "dbg_all",
+        "type": "debug",
+        "z": "solplanet_tab",
+        "name": "Debug Alle",
+        "active": true,
+        "tosidebar": true,
+        "complete": "true",
+        "x": 430,
+        "y": 120,
+        "wires": []
+    },
+    {
+        "id": "dbg_pac",
+        "type": "debug",
+        "z": "solplanet_tab",
+        "name": "Debug Pac (W)",
+        "active": true,
+        "tosidebar": true,
+        "complete": "payload",
+        "x": 670,
+        "y": 200,
+        "wires": []
+    }
+]
