@@ -31,7 +31,7 @@ typedef struct {
     int64_t expires_ms;
 } http_session_t;
 
-#define HTTP_MAX_OPEN_SOCKETS 4
+#define HTTP_MAX_OPEN_SOCKETS 8
 
 static http_session_t s_sessions[HTTP_MAX_SESSIONS];
 static httpd_handle_t s_srv = NULL;

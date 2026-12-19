@@ -1,6 +1,6 @@
 # Solplanet ASW2000S-S Ethernet-Gateway: MQTT & Modbus TCP (WT32-ETH01)
 
-Standalone-Gateway auf Basis von **ESP-IDF 5.x (C / FreeRTOS / PlatformIO)** für das **WT32-ETH01** Board (ESP32 + LAN8720A Ethernet). Es liest einen Solplanet/AISWEI-Wechselrichter (z. B. **ASW2000S-S**) über RS485 (Modbus RTU) aus, standardmäßig nur **lesend**, und stellt die Messwerte per kabelgebundenem Ethernet über MQTT (eingebetteter Broker oder externer Client) für **Node-RED**, **ioBroker**, **InfluxDB** und **Grafana** bereit. Zusätzlich macht ein **Modbus-TCP-Server** die Register des Wechselrichters direkt verfügbar, z. B. für **evcc**.
+Standalone-Gateway auf Basis von **ESP-IDF 5.5 (C / FreeRTOS / PlatformIO)** für das **WT32-ETH01** Board (ESP32 + LAN8720A Ethernet). Es liest einen Solplanet/AISWEI-Wechselrichter (z. B. **ASW2000S-S**) über RS485 (Modbus RTU) aus, standardmäßig nur **lesend**, und stellt die Messwerte per kabelgebundenem Ethernet über MQTT (eingebetteter Broker oder externer Client) für **Node-RED**, **ioBroker**, **InfluxDB** und **Grafana** bereit. Zusätzlich macht ein **Modbus-TCP-Server** die Register des Wechselrichters direkt verfügbar, z. B. für **evcc**.
 
 ---
 
@@ -142,14 +142,15 @@ energy:
 
 ## 8. Verbindungsgrenzen & Status-API
 
-ESP-IDF 5.2.1 erlaubt höchstens 16 lwIP-Sockets. Seit 1.1.4 sind die Grenzen so verteilt, dass kein Dienst die anderen aussperrt:
+ESP-IDF 5.5.5 erlaubt 32 lwIP-Sockets (`CONFIG_LWIP_MAX_SOCKETS=32`). Seit 1.2.0 sind die Grenzen so verteilt (26 von 32 Sockets reserviert), dass kein Dienst die anderen aussperrt:
 
 | Dienst | Clients gleichzeitig | Sockets gesamt |
 | :--- | :--- | :--- |
-| Web-UI / API | 4 (die am längsten ungenutzte Verbindung wird geschlossen) | 7 |
-| Modbus TCP | 3 | 4 |
-| MQTT-Broker | 2 | 3 |
+| Web-UI / API | 8 (die am längsten ungenutzte Verbindung wird geschlossen) | 11 (8+3) |
+| Modbus TCP | 4 | 5 (4+1) |
+| MQTT-Broker | 8 | 9 (8+1) |
 | mDNS | – | 1 |
+| **Gesamt** | – | **26 von 32** |
 
 `GET /api/status` (Anmeldung nötig) liefert unter anderem:
 
@@ -205,11 +206,11 @@ python3 tests/test_mqtt_broker.py --host <GATEWAY-IP> --port 1883 --user <USER> 
 
 ## 13. Nicht getestete Teile & Annahmen
 
-- **Kompilierung (1.1.4):** `pio run` (`espressif32@6.6.0`, ESP-IDF `5.2.1`) läuft fehlerfrei durch, auch in GitHub Actions (RAM 23,8 %, Flash 39,5 %).
+- **Kompilierung (1.2.0):** `pio run` (`pioarduino/platform-espressif32` `55.03.311` Release-URL, ESP-IDF `5.5.5`) läuft warnungsfrei durch (RAM 33,4 %, Flash 37,9 %; `firmware.bin` 745.520 Bytes).
+- **Auf Hardware noch nicht getestet (1.2.0):** Version 1.2.0 (ESP-IDF 5.5.5) wurde bisher **nur kompiliert** und noch **nicht** auf einem WT32-ETH01 geflasht oder betrieben (einschließlich OTA-Update auf einem Gerät mit IDF-5.2.1-Bootloader und Rollback).
 - **Im Einsatz mit einem ASW2000S-S (9600 Baud, Slave-ID 3, High-Word zuerst, `uart_swap_pins` an):** RS485-/Modbus-RTU-Abfrage über mehrere Tage und Nächte ohne Neustart (1.1.3), eingebetteter MQTT-Broker mit Node-RED, Modbus TCP mit evcc.
 - **Mit 1.1.4 auf dem Gerät geprüft:** OTA-Update mit Gültig-Markierung, 10 offen gehaltene Web-Verbindungen bei weiter erreichbarer API, MQTT und Modbus TCP dabei stabil.
 - **Mit einer früheren Version geprüft:** USB-Flash, Ethernet per DHCP, Ersteinrichtung im Web-UI, `tests/test_mqtt_broker.py` Tests 1, 2, 3, 5 und 6 (Test 4 ohne gesetzten MQTT-Benutzer übersprungen).
-- **Bekannte Einschränkung:** Der Broker nimmt seit 1.1.4 nur noch 2 Clients an. Test 6 (vier Clients gleichzeitig) schlägt deshalb fehl, und für Tests mit zwei Verbindungen darf kein anderer Client verbunden sein.
 - **Noch nicht auf realer Hardware getestet:** MQTT-Passwort-Ablehnung (Test 4), externer MQTT-Client-Modus, Schreibzugriffe über Modbus TCP und der Rollback bei fehlender IP.
 - **Annahmen laut Protokoll:**
   - Standard-Baudrate `9600` (8N1) ist im AISWEI-PDF nicht explizit genannt, funktioniert aber mit dem ASW2000S-S.

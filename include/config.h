@@ -3,7 +3,7 @@
 
 #include "driver/uart.h"
 
-#define FW_VERSION                  "1.1.4"
+#define FW_VERSION                  "1.2.0"
 
 /* WT32-ETH01 Ethernet (LAN8720A) */
 #define ETH_PHY_POWER_GPIO          16
@@ -37,7 +37,7 @@
 #define NET_WATCHDOG_TIMEOUT_MS     (10 * 60 * 1000)
 
 /* Embedded MQTT 3.1.1 Broker limits */
-#define MQTT_BROKER_MAX_CLIENTS     2
+#define MQTT_BROKER_MAX_CLIENTS     8
 #define MQTT_BROKER_MAX_SUBS_PER_CLIENT 16
 #define MQTT_BROKER_MAX_RETAINED    32
 #define MQTT_BROKER_MAX_TOPIC_LEN   128
@@ -57,7 +57,7 @@
 /* Modbus TCP Server */
 #define MODBUS_TCP_ENABLED_DEFAULT  true
 #define MODBUS_TCP_PORT_DEFAULT     502
-#define MODBUS_TCP_MAX_CLIENTS      3
+#define MODBUS_TCP_MAX_CLIENTS      4
 #define MODBUS_TCP_IDLE_TIMEOUT_MS  60000
 #define MODBUS_TCP_INTER_FRAME_MS   20
 #define MODBUS_TCP_ALLOWLIST_LEN    128

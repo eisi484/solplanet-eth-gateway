@@ -97,7 +97,7 @@ def worker(name: str, host: str, port: int, unit: int, queries: list,
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="evcc-style Modbus-TCP stress test")
-    ap.add_argument("--host", default="192.168.2.182")
+    ap.add_argument("--host", required=True, help="Target gateway IP or hostname")
     ap.add_argument("--port", type=int, default=502)
     ap.add_argument("--unit", type=int, default=3)
     ap.add_argument("--duration", type=float, default=600.0, help="Duration in seconds (default 600)")
