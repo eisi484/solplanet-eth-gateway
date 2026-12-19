@@ -152,6 +152,8 @@ ESP-IDF 5.5.5 erlaubt 32 lwIP-Sockets (`CONFIG_LWIP_MAX_SOCKETS=32`). Seit 1.2.0
 | mDNS | – | 1 |
 | **Gesamt** | – | **26 von 32** |
 
+Zusätzlich begrenzt `CONFIG_LWIP_MAX_ACTIVE_TCP=32` die gleichzeitig aktiven TCP-Verbindungen. Der IDF-Standard 16 reicht für 8 Web-, 4 Modbus- und 8 MQTT-Verbindungen nicht aus.
+
 `GET /api/status` (Anmeldung nötig) liefert unter anderem:
 
 | Feld | Bedeutung |
