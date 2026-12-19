@@ -224,7 +224,8 @@ Für den Simulator einen USB-UART-Adapter mit 3,3-V-Pegel ohne RS485-Modul ansch
   - Überlast: 8 MQTT- und 4 Modbus-TCP-Clients plus 12 geöffnete Web-Verbindungen, alle Anfragen beantwortet.
   - Simulierter Wechselrichter (`tests/simulate_inverter.py`) mit `tests/test_modbus_tcp_evcc.py`, dazu Ausfall (Nacht) und Wiederkehr.
   - DHCP und feste IP, jeweils mit Neustart, feste IP auch mit OTA.
-- **Mit 1.2.0 noch nicht geprüft:** echter Wechselrichter über RS485 und ein Dauerlauf über viele Stunden.
+- **Mit 1.2.0 am echten Wechselrichter geprüft (ASW2000S-S über RS485):** OTA von 1.1.4 mit fester IP, Messwerte, evcc über Modbus TCP, Node-RED über MQTT und 10 offen gehaltene Web-Verbindungen.
+- **Mit 1.2.0 noch nicht geprüft:** ein Dauerlauf über viele Stunden.
 - **Im Einsatz mit einem ASW2000S-S (9600 Baud, Slave-ID 3, High-Word zuerst, `uart_swap_pins` an):** RS485-/Modbus-RTU-Abfrage über mehrere Tage und Nächte ohne Neustart (1.1.3), eingebetteter MQTT-Broker mit Node-RED, Modbus TCP mit evcc.
 - **Mit 1.1.4 auf dem Gerät geprüft:** OTA-Update mit Gültig-Markierung, 10 offen gehaltene Web-Verbindungen bei weiter erreichbarer API, MQTT und Modbus TCP dabei stabil.
 - **Mit einer früheren Version geprüft:** USB-Flash, Ethernet per DHCP, Ersteinrichtung im Web-UI, `tests/test_mqtt_broker.py` Tests 1, 2, 3, 5 und 6 (Test 4 ohne gesetzten MQTT-Benutzer übersprungen).
