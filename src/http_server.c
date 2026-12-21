@@ -7,6 +7,7 @@
 #include "modbus_rtu_reader.h"
 #include "modbus_tcp_server.h"
 #include "mqtt_broker.h"
+#include "crash_info.h"
 #include "mqtt_manager.h"
 #include "log_ringbuf.h"
 
@@ -356,8 +357,11 @@ static esp_err_t get_status_api_handler(httpd_req_t *req)
     cJSON_AddNumberToObject(stk, "modbus_poll", modbus_rtu_get_stack_min_free());
     cJSON_AddNumberToObject(stk, "modbus_tcp", modbus_tcp_get_stack_min_free());
     cJSON_AddNumberToObject(stk, "mqtt_broker", mqtt_broker_get_stack_min_free());
+    cJSON_AddNumberToObject(stk, "mqtt_pub", mqtt_manager_get_stack_min_free());
     cJSON_AddNumberToObject(stk, "httpd", (double)(uxTaskGetStackHighWaterMark(NULL) * sizeof(StackType_t)));
     cJSON_AddItemToObject(r, "stack_min_free", stk);
+    cJSON *crash = crash_info_to_json();
+    if (crash) cJSON_AddItemToObject(r, "last_crash", crash);
 
     if (d.identity_valid) {
         cJSON_AddStringToObject(r, "serial", d.serial_number);

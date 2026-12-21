@@ -159,6 +159,7 @@ Zusätzlich begrenzt `CONFIG_LWIP_MAX_ACTIVE_TCP=32` die gleichzeitig aktiven TC
 | Feld | Bedeutung |
 | :--- | :--- |
 | `fw_version`, `uptime_s`, `reset_count`, `last_reset_reason` | Version, Laufzeit und Neustarts |
+| `last_crash` | Letzter aufgezeichneter Absturz: Task, Grund, Laufzeit, Backtrace (ab 1.2.1, fehlt ohne Absturz). Auflösen mit `xtensa-esp32-elf-addr2line -pfiaC -e firmware.elf <Adressen>` und der `firmware.elf` derselben Version |
 | `inverter_online`, `timeouts`, `crc_errors`, `exceptions` | Zustand der RS485-Verbindung; Zähler seit dem Start. `timeouts` steigt nachts normal an |
 | `mbtcp_clients`, `mbtcp_req_total`, `mbtcp_req_rejected`, `mbtcp_bus_timeouts`, `mbtcp_cache_answers` | Modbus TCP |
 | `mqtt_connected`, `mqtt_clients` | MQTT |
@@ -217,6 +218,7 @@ Für den Simulator einen USB-UART-Adapter mit 3,3-V-Pegel ohne RS485-Modul ansch
 ## 13. Nicht getestete Teile & Annahmen
 
 - **Kompilierung (1.2.0):** `pio run` (`pioarduino/platform-espressif32` `55.03.311` Release-URL, ESP-IDF `5.5.5`) läuft warnungsfrei durch (RAM 33,4 %, Flash 37,9 %; `firmware.bin` 745.520 Bytes).
+- **1.2.1:** 8 KB statt 4 KB Stack für `mqtt_pub`, Reserve in `stack_min_free`, Absturzaufzeichnung `last_crash`. Kompiliert warnungsfrei. Per OTA von 1.2.0 am echten Wechselrichter eingespielt (evcc, Node-RED, Einstellungen erhalten). `mqtt_pub` braucht dort im Normalbetrieb 3936 Bytes, mit 4 KB blieben nur 160 Bytes frei. **Noch nicht geprüft:** ein echter Absturz mit `last_crash` und ein Dauerlauf.
 - **Mit 1.2.0 auf einem WT32-ETH01 geprüft:**
   - OTA von 1.1.4 auf 1.2.0 mit dem alten Bootloader aus IDF 5.2.1, Einstellungen und Passwort bleiben erhalten.
   - Rollback: Netzwerkkabel nach dem Update gezogen, nach 5 Minuten läuft wieder 1.1.4.

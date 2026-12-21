@@ -1,6 +1,7 @@
 #include "config.h"
 #include "log_ringbuf.h"
 #include "nvs_config.h"
+#include "crash_info.h"
 #include "data_store.h"
 #include "eth_init.h"
 #include "modbus_rtu_reader.h"
@@ -98,6 +99,7 @@ void app_main(void)
     uint32_t rst_cnt = nvs_config_inc_reset_count();
     data_store_set_reset_info(rst_str, rst_cnt);
     ESP_LOGW(TAG, "Reset reason: %s (reset_count=%lu)", rst_str, (unsigned long)rst_cnt);
+    crash_info_init(rst_cnt);
 
     esp_err_t eth_err = eth_init_start();
     esp_err_t mb_err = modbus_rtu_start();

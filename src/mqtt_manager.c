@@ -19,6 +19,7 @@ static esp_mqtt_client_handle_t s_client = NULL;
 static bool s_client_connected = false;
 static mqtt_mode_t s_active_mode = MQTT_MODE_BROKER;
 static char s_lwt_topic[96];
+static TaskHandle_t s_pub_task = NULL;
 
 static void mqtt_client_event_handler(void *handler_args, esp_event_base_t base,
                                       int32_t event_id, void *event_data)
@@ -217,7 +218,10 @@ esp_err_t mqtt_manager_start(void)
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "MQTT backend start returned %s", esp_err_to_name(err));
     }
-    xTaskCreate(mqtt_pub_task, "mqtt_pub", 4096, NULL, 4, NULL);
+    /* Config and data snapshot live on this stack, plus cJSON float formatting and lwIP send */
+    if (xTaskCreate(mqtt_pub_task, "mqtt_pub", 8192, NULL, 4, &s_pub_task) != pdPASS) {
+        return ESP_ERR_NO_MEM;
+    }
     return ESP_OK;
 }
 
@@ -232,4 +236,10 @@ esp_err_t mqtt_manager_reload(void)
         s_client_connected = false;
     }
     return start_backend();
+}
+
+uint32_t mqtt_manager_get_stack_min_free(void)
+{
+    if (!s_pub_task) return 0;
+    return (uint32_t)(uxTaskGetStackHighWaterMark(s_pub_task) * sizeof(StackType_t));
 }

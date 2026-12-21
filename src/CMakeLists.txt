@@ -1,6 +1,7 @@
 idf_component_register(
     SRCS
         "main.c"
+        "crash_info.c"
         "log_ringbuf.c"
         "nvs_config.c"
         "data_store.c"
