@@ -3,7 +3,7 @@
 
 #include "driver/uart.h"
 
-#define FW_VERSION                  "1.2.0"
+#define FW_VERSION                  "1.2.1"
 
 /* WT32-ETH01 Ethernet (LAN8720A) */
 #define ETH_PHY_POWER_GPIO          16
